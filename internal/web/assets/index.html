@@ -1,0 +1,488 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>KubeSage — Evidence-Driven AI for Cloud Native</title>
+<script src="/static/marked.min.js"></script>
+<style>
+  :root {
+    --bg: #0d1117;
+    --bg-panel: #161b22;
+    --bg-elevated: #1c2230;
+    --border: #30363d;
+    --text: #e6edf3;
+    --text-muted: #8b949e;
+    --accent: #3fb950;       /* k8s green */
+    --accent-dim: #238636;
+    --user-bubble: #1f6feb;  /* blue */
+    --warn: #d29922;
+    --error: #f85149;
+    --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    font-size: 14px;
+    line-height: 1.6;
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* Header */
+  header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 20px;
+    background: var(--bg-panel);
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+  header .logo {
+    font-size: 18px;
+    font-weight: 700;
+    color: var(--accent);
+    letter-spacing: -0.3px;
+  }
+  header .slogan {
+    color: var(--text-muted);
+    font-size: 13px;
+  }
+  header .badge {
+    margin-left: auto;
+    font-size: 11px;
+    color: var(--warn);
+    border: 1px solid var(--warn);
+    padding: 2px 8px;
+    border-radius: 10px;
+    font-family: var(--mono);
+  }
+
+  /* Layout */
+  .layout {
+    flex: 1;
+    display: flex;
+    overflow: hidden;
+  }
+
+  /* Chat column */
+  .chat {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+  .messages {
+    flex: 1;
+    overflow-y: auto;
+    padding: 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+  }
+  .msg {
+    max-width: 780px;
+    width: 100%;
+    margin: 0 auto;
+  }
+  .msg .role {
+    font-size: 12px;
+    color: var(--text-muted);
+    margin-bottom: 6px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+  .msg.user .bubble {
+    background: var(--user-bubble);
+    color: #fff;
+    padding: 12px 16px;
+    border-radius: 12px;
+    align-self: flex-end;
+    margin-left: auto;
+    width: fit-content;
+    max-width: 100%;
+  }
+  .msg.assistant .bubble {
+    background: var(--bg-panel);
+    border: 1px solid var(--border);
+    padding: 16px 20px;
+    border-radius: 12px;
+  }
+  .msg .bubble { word-break: break-word; }
+
+  /* Markdown rendered content */
+  .bubble.md p { margin: 8px 0; }
+  .bubble.md h1, .bubble.md h2, .bubble.md h3 {
+    margin: 16px 0 8px; color: var(--accent); font-size: 16px;
+  }
+  .bubble.md ul, .bubble.md ol { margin: 8px 0; padding-left: 24px; }
+  .bubble.md li { margin: 4px 0; }
+  .bubble.md code {
+    background: var(--bg-elevated); padding: 2px 6px; border-radius: 4px;
+    font-family: var(--mono); font-size: 13px;
+  }
+  .bubble.md pre {
+    background: var(--bg); border: 1px solid var(--border);
+    padding: 12px; border-radius: 8px; overflow-x: auto; margin: 10px 0;
+  }
+  .bubble.md pre code { background: none; padding: 0; }
+  .bubble.md strong { color: #fff; }
+
+  /* Loading */
+  .loading-dots span {
+    display: inline-block;
+    width: 7px; height: 7px;
+    background: var(--accent);
+    border-radius: 50%;
+    margin: 0 2px;
+    animation: bounce 1.2s infinite ease-in-out;
+  }
+  .loading-dots span:nth-child(2) { animation-delay: 0.15s; }
+  .loading-dots span:nth-child(3) { animation-delay: 0.3s; }
+  @keyframes bounce {
+    0%, 60%, 100% { transform: translateY(0); opacity: 0.4; }
+    30% { transform: translateY(-6px); opacity: 1; }
+  }
+  .loading-note { color: var(--text-muted); font-size: 12px; margin-top: 8px; }
+
+  /* Error */
+  .error-box {
+    background: rgba(248,81,73,0.1);
+    border: 1px solid var(--error);
+    color: var(--error);
+    padding: 12px 16px;
+    border-radius: 8px;
+  }
+
+  /* Input bar */
+  .composer {
+    border-top: 1px solid var(--border);
+    padding: 16px 24px;
+    background: var(--bg-panel);
+    flex-shrink: 0;
+  }
+  .composer form {
+    max-width: 780px;
+    margin: 0 auto;
+    display: flex;
+    gap: 10px;
+  }
+  .composer textarea {
+    flex: 1;
+    background: var(--bg-elevated);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    color: var(--text);
+    padding: 12px 14px;
+    font-family: var(--sans);
+    font-size: 14px;
+    resize: none;
+    height: 48px;
+    max-height: 140px;
+    transition: border-color 0.15s;
+  }
+  .composer textarea:focus {
+    outline: none;
+    border-color: var(--accent);
+  }
+  .composer button {
+    background: var(--accent-dim);
+    color: #fff;
+    border: none;
+    border-radius: 10px;
+    padding: 0 20px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.15s;
+  }
+  .composer button:hover:not(:disabled) { background: var(--accent); }
+  .composer button:disabled { opacity: 0.5; cursor: not-allowed; }
+
+  /* Evidence sidebar */
+  .sidebar {
+    width: 320px;
+    border-left: 1px solid var(--border);
+    background: var(--bg-panel);
+    display: flex;
+    flex-direction: column;
+    flex-shrink: 0;
+    overflow: hidden;
+  }
+  .sidebar h2 {
+    font-size: 12px;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+    padding: 16px 18px;
+    border-bottom: 1px solid var(--border);
+    font-weight: 700;
+  }
+  .sidebar .content {
+    flex: 1;
+    overflow-y: auto;
+    padding: 12px;
+  }
+  .evidence-card {
+    background: var(--bg-elevated);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 12px;
+    margin-bottom: 10px;
+  }
+  .evidence-card .src {
+    display: inline-block;
+    font-size: 10px;
+    font-family: var(--mono);
+    padding: 2px 7px;
+    border-radius: 4px;
+    margin-bottom: 6px;
+    font-weight: 600;
+  }
+  .src-kubernetes_event { background: #326ce5; color: #fff; }   /* k8s blue */
+  .src-metric { background: #e6522c; color: #fff; }             /* prometheus orange */
+  .src-log { background: #f8a126; color: #000; }                /* loki yellow */
+  .src-trace { background: #7b3198; color: #fff; }              /* tempo purple */
+  .evidence-card .title { font-size: 13px; margin-bottom: 4px; }
+  .evidence-card .ts { font-size: 11px; color: var(--text-muted); font-family: var(--mono); }
+  .empty-state {
+    text-align: center;
+    padding: 32px 16px;
+    color: var(--text-muted);
+    font-size: 13px;
+  }
+  .empty-state .icon { font-size: 28px; margin-bottom: 10px; opacity: 0.5; }
+  .empty-state .warn {
+    margin-top: 12px;
+    padding: 10px;
+    border: 1px dashed var(--warn);
+    border-radius: 6px;
+    color: var(--warn);
+    font-size: 12px;
+    line-height: 1.5;
+  }
+
+  /* Welcome / placeholder state in chat */
+  .welcome {
+    max-width: 780px;
+    margin: auto;
+    text-align: center;
+    padding: 60px 20px;
+  }
+  .welcome h1 { font-size: 24px; color: var(--accent); margin-bottom: 8px; }
+  .welcome p { color: var(--text-muted); margin-bottom: 24px; }
+  .welcome .examples {
+    display: flex; flex-direction: column; gap: 8px;
+    max-width: 480px; margin: 0 auto;
+  }
+  .welcome .example {
+    background: var(--bg-panel);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 14px;
+    text-align: left;
+    cursor: pointer;
+    color: var(--text-muted);
+    transition: all 0.15s;
+  }
+  .welcome .example:hover {
+    border-color: var(--accent);
+    color: var(--text);
+  }
+
+  /* Scrollbar */
+  ::-webkit-scrollbar { width: 8px; height: 8px; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+  ::-webkit-scrollbar-thumb:hover { background: var(--text-muted); }
+
+  /* Responsive */
+  @media (max-width: 900px) {
+    .sidebar { display: none; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">⚡ KubeSage</div>
+  <div class="slogan">Evidence-Driven AI for Cloud Native</div>
+  <div class="badge">v0.1 SKELETON</div>
+</header>
+
+<div class="layout">
+  <!-- Chat column -->
+  <div class="chat">
+    <div class="messages" id="messages">
+      <div class="welcome" id="welcome">
+        <h1>Ask your infrastructure.</h1>
+        <p>Get evidence, not guesses. 输入你的运维问题，KubeSage 会自动收集证据并给出根因分析。</p>
+        <div class="examples">
+          <div class="example" data-q="为什么 payment 服务一直 Crash？应该怎么排查？">🔍 为什么 payment 服务一直 Crash？</div>
+          <div class="example" data-q="Kubernetes 里 Pod 反复 OOMKilled 是什么原因？">💥 Pod 反复 OOMKilled 是什么原因？</div>
+          <div class="example" data-q="如何排查 Deployment 更新失败、Pod 起不来的问题？">📦 Deployment 更新失败如何排查？</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="composer">
+      <form id="form">
+        <textarea id="input" placeholder="问点什么…例如：为什么 payment 服务一直 Crash？（Enter 发送，Shift+Enter 换行）" autofocus></textarea>
+        <button type="submit" id="send">发送</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Evidence sidebar -->
+  <aside class="sidebar">
+    <h2>⛓ Evidence Chain</h2>
+    <div class="content" id="evidences">
+      <div class="empty-state">
+        <div class="icon">⛓</div>
+        <div>暂无证据</div>
+        <div class="warn">
+          所有 Connector 未启用<br>
+          本次 RCA 仅为 LLM 推测<br>
+          <strong>非正式根因</strong>
+        </div>
+      </div>
+    </div>
+  </aside>
+</div>
+
+<script>
+(function () {
+  const messagesEl = document.getElementById('messages');
+  const welcomeEl = document.getElementById('welcome');
+  const form = document.getElementById('form');
+  const inputEl = document.getElementById('input');
+  const sendBtn = document.getElementById('send');
+  const evidencesEl = document.getElementById('evidences');
+
+  // 示例问题点击直接填入并发送
+  document.querySelectorAll('.example').forEach(el => {
+    el.addEventListener('click', () => {
+      inputEl.value = el.dataset.q;
+      form.requestSubmit();
+    });
+  });
+
+  // 自适应高度的 textarea
+  inputEl.addEventListener('input', () => {
+    inputEl.style.height = '48px';
+    inputEl.style.height = Math.min(inputEl.scrollHeight, 140) + 'px';
+  });
+
+  // Enter 发送，Shift+Enter 换行
+  inputEl.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      form.requestSubmit();
+    }
+  });
+
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, c => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    }[c]));
+  }
+
+  function addMsg(role) {
+    if (welcomeEl) welcomeEl.remove();
+    const el = document.createElement('div');
+    el.className = 'msg ' + role;
+    el.innerHTML = '<div class="role">' + (role === 'user' ? 'You' : 'KubeSage') + '</div><div class="bubble"></div>';
+    messagesEl.appendChild(el);
+    messagesEl.scrollTop = messagesEl.scrollHeight;
+    return el.querySelector('.bubble');
+  }
+
+  function renderMarkdown(bubble, text) {
+    if (window.marked && typeof marked.parse === 'function') {
+      bubble.classList.add('md');
+      bubble.innerHTML = marked.parse(text);
+    } else {
+      // marked 未加载，降级为纯文本（保留换行）
+      bubble.textContent = text;
+    }
+  }
+
+  function renderEvidences(evs) {
+    if (!evs || evs.length === 0) {
+      // 保持诚实空状态（已默认）
+      return;
+    }
+    evidencesEl.innerHTML = '';
+    evs.forEach(ev => {
+      const card = document.createElement('div');
+      card.className = 'evidence-card';
+      const ts = ev.timestamp ? new Date(ev.timestamp).toLocaleString('zh-CN') : '';
+      card.innerHTML =
+        '<span class="src src-' + escapeHtml(ev.source) + '">' + escapeHtml(ev.source) + '</span>' +
+        '<div class="title">' + escapeHtml(ev.title || '') + '</div>' +
+        '<div class="ts">' + escapeHtml(ts) + '</div>';
+      evidencesEl.appendChild(card);
+    });
+  }
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const q = inputEl.value.trim();
+    if (!q || sendBtn.disabled) return;
+
+    // 渲染用户消息
+    addMsg('user').textContent = q;
+
+    // 清空输入、禁用按钮
+    inputEl.value = '';
+    inputEl.style.height = '48px';
+    sendBtn.disabled = true;
+    inputEl.focus();
+
+    // 渲染 loading
+    const bubble = addMsg('assistant');
+    bubble.innerHTML =
+      '<div class="loading-dots"><span></span><span></span><span></span></div>' +
+      '<div class="loading-note">正在收集证据并推理…（通常 10–40 秒）</div>';
+
+    try {
+      const resp = await fetch('/api/v1/rca', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ question: q }),
+      });
+
+      if (!resp.ok) {
+        let detail = 'HTTP ' + resp.status;
+        try {
+          const j = await resp.json();
+          if (j.error) detail += ' — ' + j.error;
+        } catch (_) {}
+        throw new Error(detail);
+      }
+
+      const report = await resp.json();
+      renderMarkdown(bubble, report.root_cause || '(空)');
+      renderEvidences(report.evidences);
+    } catch (err) {
+      bubble.innerHTML = '';
+      const box = document.createElement('div');
+      box.className = 'error-box';
+      box.textContent = '请求失败：' + err.message;
+      bubble.appendChild(box);
+    } finally {
+      sendBtn.disabled = false;
+      messagesEl.scrollTop = messagesEl.scrollHeight;
+    }
+  });
+})();
+</script>
+
+</body>
+</html>

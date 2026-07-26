@@ -16,6 +16,7 @@ import (
 	"github.com/HugoXH/kubesage/internal/api/handler"
 	"github.com/HugoXH/kubesage/internal/config"
 	"github.com/HugoXH/kubesage/internal/rca"
+	"github.com/HugoXH/kubesage/internal/web"
 )
 
 // Server 是 KubeSage 的 HTTP 服务。
@@ -35,6 +36,13 @@ func New(cfg config.Config, log *slog.Logger, orchestrator *rca.Orchestrator) *S
 	r.Use(gin.Recovery(), ginLogger(log))
 
 	register(r, handler.NewRCAHandler(orchestrator), handler.NewQueryHandler())
+
+	// Web UI：首页 + 静态资源，全部由 embed 内嵌，单二进制即可提供完整界面。
+	// 路由放在 /api/* 之后，避免与 API 冲突。
+	r.GET("/", func(c *gin.Context) {
+		c.Data(http.StatusOK, "text/html; charset=utf-8", web.IndexHTML())
+	})
+	r.StaticFS("/static", http.FS(web.AssetsFS()))
 
 	return &Server{
 		log: log,

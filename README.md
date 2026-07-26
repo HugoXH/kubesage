@@ -21,18 +21,30 @@ KubeSage 是一个面向 Kubernetes 的 AI 可观测性平台。它通过 Logs /
 
 ```
 make run
+```
+
+启动后：
+
+- 🌐 **浏览器打开 http://localhost:8080** → 对话式 RCA 界面（ChatGPT 风格 + 证据链侧栏）
+- 💻 或用 curl 直接调 API：
+
+```
 curl localhost:8080/healthz   # {"status":"ok"}
 curl localhost:8080/version
 curl -X POST localhost:8080/api/v1/rca -d '{"question":"test"}'
 ```
+
+> 配置 LLM key 后，UI/Curl 都能拿到真实根因分析；不配则返回占位文本（零配置可启动）。
+> 配置方法见下方 [配置](#配置) 章节。
 
 ## 快速开始
 
 需要 Go 1.22+。
 
 ```bash
-cp .env.example .env           # 按需修改（骨架阶段不填也能跑）
+cp .env.example .env           # 复制配置模板，填入 LLM key 等按需修改
 make run                       # 等同 go run ./cmd/kubesage
+# 浏览器打开 http://localhost:8080
 ```
 
 常用命令：
@@ -54,6 +66,7 @@ internal/
 ├── connector/           数据源连接器抽象 + 实现（k8s/prom/loki）
 ├── llm/                 OpenAI 兼容 LLM 客户端抽象
 ├── evidence/            证据链数据结构（项目核心）
+├── web/                 内嵌 Web UI（//go:embed，单二进制）
 ├── agent/               Agent Runtime 接口（v0.2 主战场）
 ├── store/               持久化接口（PG/Redis，v0.3+）
 └── config/              环境变量配置
