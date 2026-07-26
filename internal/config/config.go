@@ -7,11 +7,54 @@
 package config
 
 import (
+	"bufio"
 	"fmt"
 	"log/slog"
 	"os"
 	"strings"
 )
+
+// LoadDotEnv 读取当前目录下的 .env 文件，把其中尚未在环境中设置的变量
+// 注入到进程环境（已存在的环境变量优先，不覆盖）。
+//
+// 设计为最小实现：不引第三方库（如 godotenv），只做 KEY=VALUE 解析，
+// 支持 # 注释和空行，不支持复杂转义。对骨架阶段足够。
+// 文件不存在时静默返回（零配置可启动）。
+func LoadDotEnv(path string) error {
+	f, err := os.Open(path)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil // .env 非必需
+		}
+		return err
+	}
+	defer f.Close()
+
+	sc := bufio.NewScanner(f)
+	for sc.Scan() {
+		line := strings.TrimSpace(sc.Text())
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		// 只处理形如 KEY=VALUE 的行。
+		eq := strings.IndexByte(line, '=')
+		if eq <= 0 {
+			continue
+		}
+		key := strings.TrimSpace(line[:eq])
+		val := strings.TrimSpace(line[eq+1:])
+		// 去掉可选的成对引号。
+		if len(val) >= 2 && (val[0] == '"' && val[len(val)-1] == '"' ||
+			val[0] == '\'' && val[len(val)-1] == '\'') {
+			val = val[1 : len(val)-1]
+		}
+		// 已存在的环境变量优先，不覆盖。
+		if _, ok := os.LookupEnv(key); !ok {
+			_ = os.Setenv(key, val)
+		}
+	}
+	return sc.Err()
+}
 
 // Config 是 KubeSage 的全部运行配置。
 type Config struct {

@@ -5,7 +5,7 @@
 *.dll
 *.so
 *.dylib
-kubesage
+/kubesage
 
 # Test / coverage
 *.test
